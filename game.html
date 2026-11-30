@@ -10185,8 +10185,8 @@ window.ZZC_TIKU = {
 // 写：走一个 Cloudflare Worker 代理，GitHub 的写权限只存在 Worker 的 secret 里，
 //     前端拿不到，也删不掉仓库里的东西。
 (function(){
-  /* 读地址：公开 raw，永久有效 */
-  var READ_URL = "https://raw.githubusercontent.com/zzz060421/zzz/main/data/accounts.json";
+  /* 读地址：走自己的 Pages（和游戏同域，国内比 raw.githubusercontent 稳定得多） */
+  var READ_URL = "https://zzz060421.github.io/zzz/data/accounts.json";
   /* 写代理：部署 Worker 后把地址填在这里（形如 https://lq-lb.xxx.workers.dev/）。
      留空时前端只读：成绩存本机、排行榜照常显示，但自己的分数不会上传。
      这样即使没部署，也不会再泄露任何 GitHub 凭据。 */
@@ -10204,7 +10204,9 @@ window.ZZC_TIKU = {
   document.body.appendChild(mask);
 
   function cloudLoad(){
-    return fetch(READ_URL + "?t=" + Date.now(), {cache: "no-store"})
+    var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    var timer = setTimeout(function(){ try{ ctrl && ctrl.abort(); }catch(e){} }, 6000);
+    return fetch(READ_URL + "?t=" + Date.now(), {cache: "no-store", signal: ctrl ? ctrl.signal : undefined})
     .then(function(r){
       if(!r.ok) return {};
       return r.json();
@@ -10212,8 +10214,9 @@ window.ZZC_TIKU = {
     .then(function(d){
       cloudData = (d && typeof d === "object") ? d : {};
     })
-    .catch(function(e){ console.log('云同步加载失败', e); cloudData = {}; })
+    .catch(function(e){ console.log('云同步加载失败', e && e.name); cloudData = {}; })
     .then(function(){
+      clearTimeout(timer);
       // 把云端账号写入 localStorage（覆盖本地）
       Object.keys(cloudData).forEach(function(name){
         try { saveStr('craft_acct_' + name, JSON.stringify(cloudData[name])); } catch(e){}
