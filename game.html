@@ -10180,21 +10180,26 @@ window.ZZC_TIKU = {
 
 </script>
 <script>
-// === 云端同步（无令牌版，2026-11-30）===
-// 读：GitHub 公开仓库的 raw 地址，谁都能读，不需要任何凭据。
-// 写：走一个 Cloudflare Worker 代理，GitHub 的写权限只存在 Worker 的 secret 里，
-//     前端拿不到，也删不掉仓库里的东西。
-(function(){
-  /* 读地址：走自己的 Pages（和游戏同域，国内比 raw.githubusercontent 稳定得多） */
-  var READ_URL = "https://zzz060421.github.io/zzz/data/accounts.json";
-  /* 写代理：部署 Worker 后把地址填在这里（形如 https://lq-lb.xxx.workers.dev/）。
-     留空时前端只读：成绩存本机、排行榜照常显示，但自己的分数不会上传。
-     这样即使没部署，也不会再泄露任何 GitHub 凭据。 */
-  var WRITE_URL = "";
+// === 云端同步（Gitee 版，v18，2026-11-30）===
+// 读/写都走 Gitee 开放 API。Gitee 域名国内直连，仓库设成私有即可，不用公开。
+// 注意：OWNER / REPO / TOKEN 三项在下面填写。
+(function () {
+  /* ---------- 配置区 ---------- */
+  var OWNER = "duan-xiaozhun";      // Gitee 用户名（仓库地址里 https://gitee.com/xxx/craft-lb 的那一段）
+  var REPO  = "craft-lb";       // 仓库名
+  var TOKEN = "1568196c7cfaf98271608d974fbe7115";      // 私人令牌（只显示一次的那串）
+  var BRANCH = "master";        // 仓库默认分支
+  /* -------------------------------- */
+
+  var PATH = "data/accounts.json";
+  var API = "https://gitee.com/api/v5/repos/" + OWNER + "/" + REPO + "/contents/" + PATH;
+
+  function b64enc(s) { return btoa(unescape(encodeURIComponent(s))); }
+  function b64dec(s) { return decodeURIComponent(escape(atob(s.replace(/\s/g, "")))); }
 
   var cloudData = {};
+  var cloudSha = null;
   var saveTimer = null;
-  var writeWarned = false;
 
   // 显示同步遮罩
   var mask = document.createElement('div');
@@ -10203,144 +10208,180 @@ window.ZZC_TIKU = {
   mask.innerHTML = '<div style="font-size:48px;margin-bottom:16px">⏳</div><div>正在同步云端数据...</div>';
   document.body.appendChild(mask);
 
-  function cloudLoad(){
+  function cloudLoad() {
     var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
-    var timer = setTimeout(function(){ try{ ctrl && ctrl.abort(); }catch(e){} }, 6000);
-    return fetch(READ_URL + "?t=" + Date.now(), {cache: "no-store", signal: ctrl ? ctrl.signal : undefined})
-    .then(function(r){
-      if(!r.ok) return {};
-      return r.json();
+    var timer = setTimeout(function () { try { ctrl && ctrl.abort(); } catch (e) {} }, 8000);
+    return fetch(API + "?access_token=" + TOKEN + "&ref=" + BRANCH + "&t=" + Date.now(), {
+      cache: "no-store",
+      signal: ctrl ? ctrl.signal : undefined
     })
-    .then(function(d){
-      cloudData = (d && typeof d === "object") ? d : {};
-    })
-    .catch(function(e){ console.log('云同步加载失败', e && e.name); cloudData = {}; })
-    .then(function(){
-      clearTimeout(timer);
-      // 把云端账号写入 localStorage（覆盖本地）
-      Object.keys(cloudData).forEach(function(name){
-        try { saveStr('craft_acct_' + name, JSON.stringify(cloudData[name])); } catch(e){}
+      .then(function (r) {
+        if (!r.ok) return null;
+        return r.json();
+      })
+      .then(function (j) {
+        if (!j || !j.content) return;
+        cloudSha = j.sha || null;
+        var txt = b64dec(j.content);
+        var d = JSON.parse(txt);
+        cloudData = (d && typeof d === "object") ? d : {};
+      })
+      .catch(function (e) { console.log('云同步加载失败', e && e.name); cloudData = {}; })
+      .then(function () {
+        clearTimeout(timer);
+        Object.keys(cloudData).forEach(function (name) {
+          try { saveStr('craft_acct_' + name, JSON.stringify(cloudData[name])); } catch (e) {}
+        });
+        if (!sessionStorage.getItem('cloud_synced') && Object.keys(cloudData).length > 0) {
+          sessionStorage.setItem('cloud_synced', '1');
+          mask.innerHTML = '<div style="font-size:48px;margin-bottom:16px">🔄</div><div>同步进度中...</div>';
+          setTimeout(function () { location.reload(); }, 300);
+          return;
+        }
+        sessionStorage.removeItem('cloud_synced');
+        mask.remove();
+        if (typeof CRAFT.renderAcctList === 'function') {
+          try { CRAFT.renderAcctList(); } catch (e) {}
+        }
       });
-      // 第一次打开时刷新一次，让游戏用云端数据启动；刷新后不再刷新
-      if(!sessionStorage.getItem('cloud_synced') && Object.keys(cloudData).length > 0){
-        sessionStorage.setItem('cloud_synced', '1');
-        mask.innerHTML = '<div style="font-size:48px;margin-bottom:16px">🔄</div><div>同步进度中...</div>';
-        setTimeout(function(){ location.reload(); }, 300);
-        return;
-      }
-      sessionStorage.removeItem('cloud_synced');
-      mask.remove();
-      if(typeof CRAFT.renderAcctList === 'function'){
-        try { CRAFT.renderAcctList(); } catch(e){}
-      }
-    });
   }
 
-  /* 只上传这一个账号的最新状态：服务端负责合并，避免多人同时写把别人的记录冲掉 */
-  function cloudWrite(){
-    if(!WRITE_URL){
-      if(!writeWarned){
-        writeWarned = true;
-        console.log('云写入未配置：本机成绩已保存，但不会上传排行榜');
-      }
-      return;
+  /* 读云端 → 只合并自己这个账号 → 写回；冲突就重试 */
+  function cloudWrite(keepalive) {
+    if (!CRAFT.acct || !CRAFT.acct.name) return;
+    if (CRAFT.acct.name === '007') return;
+    var me = CRAFT.acct, tries = 0;
+
+    function pull() {
+      return fetch(API + "?access_token=" + TOKEN + "&ref=" + BRANCH + "&t=" + Date.now(), { cache: "no-store" })
+        .then(function (r) {
+          if (r.status === 404) return { all: {}, sha: null };
+          if (!r.ok) throw new Error("read " + r.status);
+          return r.json().then(function (j) {
+            var all = {};
+            try { all = JSON.parse(b64dec(j.content || "")) || {}; } catch (e) { all = {}; }
+            return { all: all, sha: j.sha || null };
+          });
+        });
     }
-    if(!CRAFT.acct || !CRAFT.acct.name) return;
-    var payload = JSON.stringify({ name: CRAFT.acct.name, acct: CRAFT.acct });
-    fetch(WRITE_URL, {
-      method: "POST",
-      headers: { "Content-Type": "text/plain;charset=UTF-8" },   /* text/plain 避开预检，Worker 自己解析 */
-      body: payload
-    })
-    .then(function(r){ return r.json().catch(function(){ return {}; }); })
-    .then(function(d){
-      if(d && d.ok && d.acct && CRAFT.acct && d.acct.name === CRAFT.acct.name){
-        cloudData[CRAFT.acct.name] = d.acct;
-      }
+
+    function once() {
+      tries++;
+      return pull().then(function (st) {
+        var all = st.all, old = all[me.name] || {};
+        all[me.name] = {
+          name: me.name,
+          seed: me.seed || old.seed || 12345,
+          best: Math.max(Number(old.best) || 0, Number(me.best) || 0),
+          unlocked: Math.max(Number(old.unlocked) || 1, Number(me.unlocked) || 1),
+          done: Array.from(new Set([].concat(old.done || [], me.done || []))),
+          extUnlocked: !!(me.extUnlocked || old.extUnlocked),
+          extDone: Array.from(new Set([].concat(old.extDone || [], me.extDone || []))),
+          wrong: (me.wrong && me.wrong.length) ? me.wrong : (old.wrong || []),
+          ts: Date.now()
+        };
+        var body = {
+          access_token: TOKEN,
+          content: b64enc(JSON.stringify(all, null, 1)),
+          message: "score: " + me.name + " " + (new Date()).toISOString(),
+          branch: BRANCH
+        };
+        var method = "PUT";
+        if (st.sha) { body.sha = st.sha; } else { method = "POST"; }   /* 文件不存在时 POST 新建 */
+        return fetch(API, {
+          method: method,
+          headers: { "Content-Type": "application/json;charset=UTF-8" },
+          keepalive: !!keepalive,
+          body: JSON.stringify(body)
+        });
+      }).then(function (r) {
+        if (r.ok) return r.json().catch(function () { return {}; });
+        if ((r.status === 409 || r.status === 422 || r.status === 400) && tries < 3) return once();
+        throw new Error("write " + r.status);
+      });
+    }
+
+    once().then(function (j) {
+      if (j && j.content && j.content.sha) cloudSha = j.content.sha;
       console.log("云同步保存成功");
-    })
-    .catch(function(e){ console.log("云同步保存失败", e); });
+    }).catch(function (e) { console.log("云同步保存失败", e && e.message); });
   }
 
-  function cloudSave(acct){
-    if(!acct || !acct.name) return;
-    if(acct.name === '007') return;          /* 测试账号不进榜 */
+  function cloudSave(acct) {
+    if (!acct || !acct.name) return;
+    if (acct.name === '007') return;
     cloudData[acct.name] = acct;
-    if(saveTimer) clearTimeout(saveTimer);
+    if (saveTimer) clearTimeout(saveTimer);
     saveTimer = setTimeout(cloudWrite, 500);
   }
 
   // 包装 loadAcct
   var _origLoad = CRAFT.loadAcct;
-  CRAFT.loadAcct = function(name){
-    // 007 测试账号：全关卡解锁，不参与排名
-    if(name === '007'){
-      var demo = {name:'007', seed:12345, best:0, unlocked:6, done:[0,1,2,3,4,5], extUnlocked:true, extDone:[0,1,2,3,4,5]};
+  CRAFT.loadAcct = function (name) {
+    if (name === '007') {
+      var demo = { name: '007', seed: 12345, best: 0, unlocked: 6, done: [0, 1, 2, 3, 4, 5], extUnlocked: true, extDone: [0, 1, 2, 3, 4, 5] };
       CRAFT.acct = demo;
       saveStr(CUR_KEY, name);
       CRAFT.bestScore = 0;
       CRAFT.state.unlocked = 6;
-      CRAFT.state.done = [0,1,2,3,4,5];
-      try { saveStr(CRAFT.acctKey(name), JSON.stringify(demo)); } catch(e){}
+      CRAFT.state.done = [0, 1, 2, 3, 4, 5];
+      try { saveStr(CRAFT.acctKey(name), JSON.stringify(demo)); } catch (e) {}
       return demo;
     }
-    if(cloudData && cloudData[name]){
+    if (cloudData && cloudData[name]) {
       var a = cloudData[name];
       CRAFT.acct = a;
       saveStr(CUR_KEY, name);
       CRAFT.bestScore = a.best || 0;
       CRAFT.state.unlocked = Math.max(1, a.unlocked || 1);
-      CRAFT.state.done = (a.done||[]).slice();
-      try { saveStr(CRAFT.acctKey(name), JSON.stringify(a)); } catch(e){}
+      CRAFT.state.done = (a.done || []).slice();
+      try { saveStr(CRAFT.acctKey(name), JSON.stringify(a)); } catch (e) {}
       return a;
     }
     return _origLoad.call(CRAFT, name);
   };
 
-  // 包装 saveAcct
   var _origSave = CRAFT.saveAcct;
-  CRAFT.saveAcct = function(){
+  CRAFT.saveAcct = function () {
     _origSave.call(CRAFT);
-    if(CRAFT.acct) cloudSave(CRAFT.acct);
+    if (CRAFT.acct) cloudSave(CRAFT.acct);
   };
 
-  // 包装 listAccts
   var _origList = CRAFT.listAccts;
-  CRAFT.listAccts = function(){
+  CRAFT.listAccts = function () {
     var list = _origList.call(CRAFT);
-    if(cloudData){
-      Object.keys(cloudData).forEach(function(n){
-        if(list.indexOf(n) < 0) list.push(n);
+    if (cloudData) {
+      Object.keys(cloudData).forEach(function (n) {
+        if (list.indexOf(n) < 0) list.push(n);
       });
     }
     return list;
   };
 
-
   // ===== 排行榜 =====
-  window.showLeaderboard = function(){
-    var names = Object.keys(cloudData).filter(function(n){return n !== '007';}).sort(function(a,b){
-      return (cloudData[b].best||0) - (cloudData[a].best||0);
+  window.showLeaderboard = function () {
+    var names = Object.keys(cloudData).filter(function (n) { return n !== '007'; }).sort(function (a, b) {
+      return (cloudData[b].best || 0) - (cloudData[a].best || 0);
     });
     var html = '<div style="position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:99998;display:flex;align-items:center;justify-content:center" id="lb-mask">';
     html += '<div style="background:linear-gradient(180deg,#fff8e7,#fff);border-radius:20px;padding:28px;max-width:400px;width:90%;max-height:80vh;overflow-y:auto;box-shadow:0 12px 40px rgba(0,0,0,.3)">';
     html += '<h2 style="text-align:center;color:#FF8C42;margin-bottom:16px;font-size:22px">🏆 排行榜</h2>';
     html += '<div style="font-size:14px;color:#888;margin-bottom:12px;text-align:center">共 ' + names.length + ' 位玩家</div>';
-    if(names.length === 0){
+    if (names.length === 0) {
       html += '<p style="text-align:center;color:#aaa">暂无玩家</p>';
     }
-    names.forEach(function(name, i){
+    names.forEach(function (name, i) {
       var a = cloudData[name];
-      var doneCount = (a.done||[]).length;
+      var doneCount = (a.done || []).length;
       var unlocked = a.unlocked || 1;
-      var medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : (i+1) + '.';
-      html += '<div style="display:flex;align-items:center;padding:10px 12px;margin:6px 0;background:' + (i===0?'#fff3cd':'#f8f9fa') + ';border-radius:12px;border-left:4px solid ' + (i===0?'#FFD700':i===1?'#C0C0C0':i===2?'#CD7F32':'#ddd') + '">';
+      var medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : (i + 1) + '.';
+      html += '<div style="display:flex;align-items:center;padding:10px 12px;margin:6px 0;background:' + (i === 0 ? '#fff3cd' : '#f8f9fa') + ';border-radius:12px;border-left:4px solid ' + (i === 0 ? '#FFD700' : i === 1 ? '#C0C0C0' : i === 2 ? '#CD7F32' : '#ddd') + '">';
       html += '<span style="font-size:20px;width:36px;text-align:center">' + medal + '</span>';
       html += '<div style="flex:1">';
       html += '<div style="font-weight:700;color:#333">' + name + '</div>';
       html += '<div style="font-size:12px;color:#888">通关 ' + doneCount + '/6 · 解锁至第' + unlocked + '岛</div>';
       html += '</div>';
-      html += '<div style="font-weight:700;color:#FF8C42;font-size:18px">' + (a.best||0) + '分</div>';
+      html += '<div style="font-weight:700;color:#FF8C42;font-size:18px">' + (a.best || 0) + '分</div>';
       html += '</div>';
     });
     html += '<button onclick="document.getElementById(\'lb-mask\').remove()" style="display:block;margin:16px auto 0;padding:10px 32px;background:linear-gradient(180deg,#FFB347,#FF8C42);color:#fff;border:none;border-radius:20px;font-size:15px;cursor:pointer">关闭</button>';
@@ -10348,35 +10389,31 @@ window.ZZC_TIKU = {
     document.body.insertAdjacentHTML('beforeend', html);
   };
 
-  // 地图界面加排行榜按钮
-  function addLbButton(){
+  function addLbButton() {
     var btn = document.createElement('button');
     btn.id = 'lb-btn';
     btn.innerHTML = '🏆';
     btn.style.cssText = 'position:fixed;top:18px;right:90px;width:44px;height:44px;border-radius:50%;border:2px solid #c9a96e;background:radial-gradient(circle at 30% 30%,#fff8e7,#e8d5a3);font-size:22px;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.15);z-index:99999;display:' + ((CRAFT.state && CRAFT.state.screen === 'scr-map') ? 'block' : 'none') + ';';
-    btn.onclick = function(){ window.showLeaderboard(); };
+    btn.onclick = function () { window.showLeaderboard(); };
     document.body.appendChild(btn);
   }
   addLbButton();
 
-// 启动加载
   cloudLoad();
 
-  // 退出页面时自动保存当前进度
-  window.addEventListener('beforeunload', function(){
-    if(CRAFT.acct && CRAFT.bestScore !== undefined){
+  window.addEventListener('beforeunload', function () {
+    if (CRAFT.acct && CRAFT.bestScore !== undefined) {
       CRAFT.acct.best = CRAFT.bestScore;
       CRAFT.acct.unlocked = CRAFT.state.unlocked;
       CRAFT.acct.done = CRAFT.state.done.slice();
-      try { saveStr(CRAFT.acctKey(CRAFT.acct.name), JSON.stringify(CRAFT.acct)); } catch(e){}
-      cloudSave(CRAFT.acct);
+      try { saveStr(CRAFT.acctKey(CRAFT.acct.name), JSON.stringify(CRAFT.acct)); } catch (e) {}
+      cloudWrite(true);
     }
   });
 
-  // 定时自动保存（每10秒）
-  setInterval(function(){
-    if(CRAFT.acct && CRAFT.bestScore > 0){
-      CRAFT.acct.best = Math.max(CRAFT.acct.best||0, CRAFT.bestScore);
+  setInterval(function () {
+    if (CRAFT.acct && CRAFT.bestScore > 0) {
+      CRAFT.acct.best = Math.max(CRAFT.acct.best || 0, CRAFT.bestScore);
       cloudSave(CRAFT.acct);
     }
   }, 10000);
