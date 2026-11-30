@@ -10414,6 +10414,361 @@ window.__PAPER_SRC = {"p1": "<!DOCTYPE html>\n<html lang=\"zh-CN\">\n<head>\n<me
   };
 })();
 </script>
+
+<script>
+/* ===== 真题关 + 错题本（v16） ===== */
+// === 真题关 + 错题本（v16） ===
+// 1) 主地图右下角固定入口「📕 真题」；2) 点开全屏覆盖层，内嵌第 2/3 章真题页；
+// 3) 每道题卡片可一键记入错题本；4) 错题本按日期 + 章节 + 知识点归档，随账号上云。
+(function(){
+  if(!window.CRAFT) return;
+
+  var GOLD = "#f5a623";
+  var DARK = "#0a1020";
+
+  function today(){
+    var d = new Date();
+    var m = d.getMonth() + 1, day = d.getDate();
+    return d.getFullYear() + "-" + (m < 10 ? "0" + m : m) + "-" + (day < 10 ? "0" + day : day);
+  }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"]/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
+  function chName(ch){ return ch === 3 ? "第 3 章 运动分析" : "第 2 章 结构分析"; }
+
+  /* ---------------- 数据 ---------------- */
+  function wbArr(){
+    if(!CRAFT.acct) return [];
+    if(!CRAFT.acct.wrong) CRAFT.acct.wrong = [];
+    return CRAFT.acct.wrong;
+  }
+  function has(id){
+    var L = wbArr();
+    for(var i = 0; i < L.length; i++) if(L[i].id === id) return true;
+    return false;
+  }
+  CRAFT.wbAdd = function(rec){
+    if(!CRAFT.acct || !CRAFT.acct.name) return false;
+    if(has(rec.id)) return true;
+    wbArr().push({
+      id: rec.id,
+      ch: rec.ch || 0,
+      title: rec.title || "",
+      tags: rec.tags || [],
+      date: today(),
+      ts: Date.now()
+    });
+    try{ saveStr(CRAFT.acctKey(CRAFT.acct.name), JSON.stringify(CRAFT.acct)); }catch(e){}
+    try{ CRAFT.saveAcct && CRAFT.saveAcct(); }catch(e){}
+    paintBadge();
+    return true;
+  };
+  CRAFT.wbDel = function(id){
+    if(!CRAFT.acct) return;
+    var L = wbArr();
+    for(var i = 0; i < L.length; i++) if(L[i].id === id){ L.splice(i, 1); break; }
+    try{ saveStr(CRAFT.acctKey(CRAFT.acct.name), JSON.stringify(CRAFT.acct)); }catch(e){}
+    try{ CRAFT.saveAcct && CRAFT.saveAcct(); }catch(e){}
+    paintBadge();
+  };
+
+  /* ---------------- 入口按钮 ---------------- */
+  var btn = document.createElement("div");
+  btn.id = "tiku-btn";
+  btn.style.cssText = "position:fixed;right:92px;bottom:26px;width:56px;height:56px;border-radius:50%;" +
+    "background:radial-gradient(circle at 32% 28%,#fff6e4,#f0d9b0);border:2px solid #c9a96e;cursor:pointer;" +
+    "box-shadow:0 6px 18px rgba(0,0,0,.22);z-index:99997;display:none;align-items:center;justify-content:center;" +
+    "font-size:26px;user-select:none";
+  btn.innerHTML = '<span>📕</span><span id="tiku-badge" style="position:absolute;top:-6px;right:-6px;min-width:20px;height:20px;' +
+    'border-radius:10px;background:#e0492e;color:#fff;font-size:12px;line-height:20px;text-align:center;padding:0 4px;display:none"></span>';
+  btn.title = "真题挑战 · 错题本";
+  btn.onclick = function(){ openTiku(2); };
+  document.body.appendChild(btn);
+
+  function paintBadge(){
+    var b = document.getElementById("tiku-badge");
+    if(!b) return;
+    var n = wbArr().length;
+    if(n > 0){ b.style.display = "block"; b.textContent = n > 99 ? "99" : n; }
+    else b.style.display = "none";
+  }
+  CRAFT.renderTikuBadge = paintBadge;
+
+  setInterval(function(){
+    var on = (CRAFT.state && CRAFT.state.screen === "scr-map");
+    btn.style.display = on ? "flex" : "none";
+    if(on) paintBadge();
+  }, 500);
+
+  /* ---------------- 真题覆盖层 ---------------- */
+  var ov = null, frame = null, curCh = 2, tabEls = {};
+
+  function buildOverlay(){
+    ov = document.createElement("div");
+    ov.id = "tiku-ov";
+    ov.style.cssText = "position:fixed;inset:0;z-index:99998;background:" + DARK + ";display:flex;flex-direction:column;" +
+      "font-family:system-ui,'Segoe UI','Microsoft YaHei',sans-serif";
+    ov.innerHTML =
+      '<div id="tiku-bar" style="flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:10px 14px;' +
+        'background:#111821;border-bottom:1px solid #22303f;color:#e8eef5">' +
+        '<div style="font-size:17px;font-weight:600;letter-spacing:1px;color:' + GOLD + '">📕 真题挑战</div>' +
+        '<div id="tiku-tabs" style="display:flex;gap:6px;margin-left:8px"></div>' +
+        '<div style="flex:1"></div>' +
+        '<button id="tiku-wb" style="padding:7px 14px;border-radius:9px;border:1px solid #33465a;background:#18213a;' +
+          'color:#ffd9a6;font-size:13px;cursor:pointer">错题本 <b id="tiku-wbn">0</b></button>' +
+        '<button id="tiku-x" style="padding:7px 14px;border-radius:9px;border:1px solid #33465a;background:#18213a;' +
+          'color:#e8eef5;font-size:13px;cursor:pointer">✕ 关闭</button>' +
+      '</div>' +
+      '<iframe id="tiku-frame" style="flex:1;width:100%;border:0;background:#0a0e13"></iframe>';
+    document.body.appendChild(ov);
+
+    [2, 3].forEach(function(ch){
+      var t = document.createElement("button");
+      t.textContent = ch === 2 ? "第 2 章 结构分析 · 12 道" : "第 3 章 运动分析 · 16 道";
+      t.style.cssText = "padding:7px 12px;border-radius:9px;font-size:13px;cursor:pointer;border:1px solid #33465a;background:#0d141d;color:#8fa3b6";
+      t.onclick = function(){ switchCh(ch); };
+      tabEls[ch] = t;
+      document.getElementById("tiku-tabs").appendChild(t);
+    });
+
+    frame = document.getElementById("tiku-frame");
+    document.getElementById("tiku-x").onclick = closeTiku;
+    document.getElementById("tiku-wb").onclick = openWrongBook;
+
+    paintTabs();
+    frame.srcdoc = (window.__PAPER_SRC && window.__PAPER_SRC[chKey(curCh)]) || "";
+    frame.onload = function(){ decorate(); };
+  }
+
+  function chKey(ch){ return ch === 3 ? "p2" : "p1"; }
+
+  function paintTabs(){
+    [2, 3].forEach(function(ch){
+      var t = tabEls[ch];
+      if(!t) return;
+      var on = ch === curCh;
+      t.style.background = on ? "rgba(232,169,91,.16)" : "#0d141d";
+      t.style.borderColor = on ? "rgba(232,169,91,.62)" : "#33465a";
+      t.style.color = on ? "#ffd9a6" : "#8fa3b6";
+      t.style.fontWeight = on ? "600" : "400";
+    });
+  }
+
+  function switchCh(ch){
+    if(ch === curCh) return;
+    curCh = ch;
+    paintTabs();
+    frame.srcdoc = (window.__PAPER_SRC && window.__PAPER_SRC[chKey(ch)]) || "";
+  }
+
+  var STYLE_ID = "wb-patch-css";
+  function decorate(){
+    var doc;
+    try{ doc = frame.contentDocument; }catch(e){ return; }
+    if(!doc) return;
+
+    /* 样式只注入一次 */
+    if(!doc.getElementById(STYLE_ID)){
+      var st = doc.createElement("style");
+      st.id = STYLE_ID;
+      st.textContent = [
+        ".wb-row{display:flex;align-items:center;gap:10px;margin:14px 0 2px;padding-top:12px;border-top:1px dashed #22303f}",
+        ".wb-btn{border:1px solid #33465a;background:#131b26;color:#ffd9a6;border-radius:9px;padding:7px 14px;",
+        "font-size:13px;cursor:pointer;font-family:inherit}",
+        ".wb-btn:hover{border-color:rgba(232,169,91,.7)}",
+        ".wb-btn.on{background:rgba(87,217,193,.12);border-color:rgba(87,217,193,.6);color:#9fe8da;cursor:default}",
+        ".wb-tip{font-size:12px;color:#8fa3b6}",
+        ".wb-mark{outline:2px solid rgba(232,169,91,.55);outline-offset:4px}"
+      ].join("");
+      doc.head.appendChild(st);
+    }
+
+    var cards = doc.querySelectorAll("article.card");
+    for(var i = 0; i < cards.length; i++){
+      var el = cards[i];
+      if(el.querySelector(".wb-row")) continue;
+      var cidEl = el.querySelector(".cid");
+      var id = cidEl ? cidEl.textContent.trim() : "";
+      var titleEl = el.querySelector(".ctitle");
+      var title = titleEl ? titleEl.textContent.trim() : "";
+      var tags = [];
+      var tagEls = el.querySelectorAll(".chead .tag");
+      for(var j = 0; j < tagEls.length; j++){
+        if(tagEls[j].className.indexOf("t-dim") >= 0) continue;   /* 第一个 tag 是题型，不是知识点 */
+        tags.push(tagEls[j].textContent.trim());
+      }
+      var chOf = el.className.indexOf("c3") >= 0 ? 3 : 2;
+      el.setAttribute("data-qid", id);
+
+      var row = doc.createElement("div");
+      row.className = "wb-row";
+      var b = doc.createElement("button");
+      b.className = "wb-btn";
+      var known = has(id);
+      b.textContent = known ? "✓ 已在错题本" : "＋ 记入错题本";
+      if(known) b.className = "wb-btn on";
+      b.onclick = function(id, ttl, tgs, chNum, btnEl){
+        return function(){
+          if(has(id)){ btnEl.textContent = "✓ 已在错题本"; btnEl.className = "wb-btn on"; return; }
+          var ok = CRAFT.wbAdd({ id: id, ch: chNum, title: ttl, tags: tgs });
+          if(ok){ btnEl.textContent = "✓ 已在错题本"; btnEl.className = "wb-btn on"; syncWbCount(); }
+          else { alert("请先回主界面登录，再记录错题。"); }
+        };
+      }(id, title, tags, chOf, b);
+      row.appendChild(b);
+
+      var tip = doc.createElement("span");
+      tip.className = "wb-tip";
+      tip.textContent = "做错 / 没有思路就记下，之后在「错题本」里按知识点回看";
+      row.appendChild(tip);
+
+      el.appendChild(row);
+    }
+
+    /* 真题页里的「返回主世界」「接着看下一章」改走覆盖层，不再开新标签 */
+    if(!doc.__wbHooked){
+      doc.__wbHooked = true;
+      doc.addEventListener("click", function(e){
+        var t = e.target;
+        var a = (t && t.closest) ? t.closest("[data-paper]") : null;
+        if(a){
+          e.preventDefault();
+          e.stopPropagation();
+          var k = a.getAttribute("data-paper");
+          if(k === "p2") switchCh(3);
+          else if(k === "p1") switchCh(2);
+        }
+      }, true);
+    }
+    var bw = doc.getElementById("backworld");
+    if(bw && !bw.__wbBound){
+      bw.__wbBound = true;
+      bw.addEventListener("click", function(e){
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        closeTiku();
+      }, true);
+    }
+    syncWbCount();
+  }
+
+  function syncWbCount(){
+    var n = wbArr().length;
+    var el = document.getElementById("tiku-wbn");
+    if(el) el.textContent = n;
+    paintBadge();
+  }
+
+  function openTiku(ch){
+    if(!ov) buildOverlay();
+    ov.style.display = "flex";
+    var lb = document.getElementById("lb-btn");
+    if(lb) lb.style.display = "none";          /* 排行榜圆钮会压住「错题本」按钮 */
+    if(ch && ch !== curCh){ curCh = ch; paintTabs(); frame.srcdoc = window.__PAPER_SRC[chKey(ch)] || ""; }
+    syncWbCount();
+  }
+  function closeTiku(){
+    if(ov) ov.style.display = "none";
+    var lb = document.getElementById("lb-btn");
+    if(lb) lb.style.display = (CRAFT.state && CRAFT.state.screen === "scr-map") ? "block" : "none";
+  }
+
+  /* ---------------- 错题本 ---------------- */
+  var wbOv = null;
+  function openWrongBook(){
+    var L = wbArr().slice().sort(function(a, b){ return (b.ts || 0) - (a.ts || 0); });
+    if(!wbOv){
+      wbOv = document.createElement("div");
+      wbOv.id = "wb-ov";
+      wbOv.style.cssText = "position:fixed;inset:0;z-index:99999;background:rgba(5,10,18,.78);display:flex;" +
+        "align-items:center;justify-content:center;font-family:system-ui,'Segoe UI','Microsoft YaHei',sans-serif";
+      document.body.appendChild(wbOv);
+    }
+    var inner = "";
+    if(!L.length){
+      inner = '<div style="text-align:center;color:#8fa3b6;padding:36px 0;font-size:14px">还没有错题。<br>' +
+        '在真题页里点「＋ 记入错题本」，就会带着日期和知识点记到这里。</div>';
+    } else {
+      inner = L.map(function(r){
+        var tags = (r.tags || []).map(function(t){
+          return '<span style="display:inline-block;padding:2px 8px;margin:3px 4px 0 0;border-radius:999px;' +
+            'background:rgba(232,169,91,.13);border:1px solid rgba(232,169,91,.45);color:#ffd9a6;font-size:11.5px">' + esc(t) + "</span>";
+        }).join("");
+        return '<div style="display:flex;gap:10px;padding:12px;margin:9px 0;background:#131b26;border:1px solid #22303f;border-radius:12px">' +
+          '<div style="flex:1;min-width:0">' +
+            '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
+              '<span style="color:' + GOLD + ';font-weight:700;font-size:13.5px">' + esc(r.id) + "</span>" +
+              '<span style="color:#8fa3b6;font-size:12px">' + esc(chName(r.ch)) + "</span>" +
+              '<span style="color:#57d9c1;font-size:11.5px">' + esc(r.date || "") + "</span>" +
+            "</div>" +
+            '<div style="color:#e8eef5;font-size:13px;margin:5px 0 4px;line-height:1.5">' + esc(r.title || "") + "</div>" +
+            '<div>' + tags + "</div>" +
+          "</div>" +
+          '<div style="display:flex;flex-direction:column;gap:6px;justify-content:center">' +
+            '<button data-go="' + esc(r.id) + '" data-ch="' + esc(r.ch) + '" style="padding:6px 12px;border-radius:8px;' +
+              'border:1px solid #33465a;background:#18213a;color:#ffd9a6;font-size:12.5px;cursor:pointer;white-space:nowrap">打开原题</button>' +
+            '<button data-del="' + esc(r.id) + '" style="padding:6px 12px;border-radius:8px;border:1px solid #4a2b2b;' +
+              'background:#2a1618;color:#ff8d6b;font-size:12.5px;cursor:pointer">移除</button>' +
+          "</div></div>";
+      }).join("");
+    }
+
+    wbOv.innerHTML =
+      '<div style="width:min(92vw,720px);max-height:84vh;display:flex;flex-direction:column;background:#0d141d;' +
+        'border:1px solid #22303f;border-radius:16px;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,.5)">' +
+        '<div style="display:flex;align-items:center;padding:14px 18px;border-bottom:1px solid #22303f">' +
+          '<div style="color:#e8eef5;font-size:16px;font-weight:600">📚 错题本</div>' +
+          '<div style="flex:1"></div>' +
+          '<div style="color:#8fa3b6;font-size:12.5px">' + L.length + " 条</div>" +
+          '<button id="wb-close" style="margin-left:14px;padding:6px 12px;border-radius:8px;border:1px solid #33465a;' +
+            'background:#18213a;color:#e8eef5;font-size:12.5px;cursor:pointer">关闭</button>' +
+        "</div>" +
+        '<div style="padding:14px 18px;overflow-y:auto">' + inner + "</div>" +
+      "</div>";
+
+    wbOv.style.display = "flex";
+    document.getElementById("wb-close").onclick = function(){ wbOv.style.display = "none"; };
+    Array.prototype.forEach.call(wbOv.querySelectorAll("[data-del]"), function(el){
+      el.onclick = function(){
+        var id = el.getAttribute("data-del");
+        if(!confirm("把这条例题从错题本移除？")) return;
+        CRAFT.wbDel(id);
+        openWrongBook();
+        if(ov && ov.style.display === "flex") decorate();
+      };
+    });
+    Array.prototype.forEach.call(wbOv.querySelectorAll("[data-go]"), function(el){
+      el.onclick = function(){
+        var id = el.getAttribute("data-go"), ch = parseInt(el.getAttribute("data-ch"), 10) || 2;
+        wbOv.style.display = "none";
+        openTiku(ch);
+        jumpTo(id);
+      };
+    });
+  }
+
+  function jumpTo(id){
+    var tries = 0;
+    var t = setInterval(function(){
+      tries++;
+      var doc;
+      try{ doc = frame.contentDocument; }catch(e){ doc = null; }
+      var el = doc && doc.querySelector('[data-qid="' + id + '"]');
+      if(el){
+        clearInterval(t);
+        el.scrollIntoView({ behavior: "smooth", block: "start" });
+        el.classList.add("wb-mark");
+        setTimeout(function(){ el.classList.remove("wb-mark"); }, 2600);
+      } else if(tries > 20){
+        clearInterval(t);
+      }
+    }, 400);
+  }
+
+  CRAFT.tikuOpen = openTiku;
+  CRAFT.wbOpen = openWrongBook;
+  paintBadge();
+})();
+
+</script>
 <script>
 (function(){
  var A=["assets/1437754ab422.jpg", "assets/3527206d67de.webp", "assets/582ce5813827.webp", "assets/62b055c41521.jpg", "assets/8bb284b15fec.webp", "assets/cc0265016eb5.webp", "assets/d0be8835a2ce.webp", "assets/d9cb5f97a45a.webp"];
