@@ -10277,7 +10277,7 @@ window.ZZC_TIKU = {
           done: Array.from(new Set([].concat(old.done || [], me.done || []))),
           extUnlocked: !!(me.extUnlocked || old.extUnlocked),
           extDone: Array.from(new Set([].concat(old.extDone || [], me.extDone || []))),
-          wrong: (me.wrong && me.wrong.length) ? me.wrong : (old.wrong || []),
+          wrong: Array.isArray(me.wrong) ? me.wrong.slice() : (old.wrong || []),
           ts: Date.now()
         };
         var body = {
