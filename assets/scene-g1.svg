@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
+<!-- scene-g1 浅色：构件之数 / 瞬心之影 —— 淡水印：齿轮 + 四杆 + 瞬心圆 -->
+
+<g fill="#FFFFFF" opacity="0.92"><ellipse cx="250" cy="150" rx="132" ry="44"/><ellipse cx="336" cy="158" rx="92" ry="38"/><ellipse cx="160" cy="160" rx="78" ry="34"/><ellipse cx="268" cy="126" rx="84" ry="42"/><ellipse cx="400" cy="168" rx="52" ry="24"/><ellipse cx="110" cy="170" rx="46" ry="22"/></g>
+<g fill="#FFFFFF" opacity="0.92"><ellipse cx="1380" cy="215" rx="121" ry="40"/><ellipse cx="1459" cy="222" rx="85" ry="35"/><ellipse cx="1297" cy="224" rx="72" ry="31"/><ellipse cx="1397" cy="193" rx="77" ry="39"/><ellipse cx="1518" cy="232" rx="48" ry="22"/><ellipse cx="1251" cy="233" rx="42" ry="20"/></g>
+<g fill="#FFFFFF" opacity="0.92"><ellipse cx="150" cy="770" rx="114" ry="38"/><ellipse cx="224" cy="777" rx="79" ry="33"/><ellipse cx="73" cy="779" rx="67" ry="29"/><ellipse cx="165" cy="749" rx="72" ry="36"/><ellipse cx="279" cy="785" rx="45" ry="21"/><ellipse cx="30" cy="787" rx="40" ry="19"/></g>
+<g fill="#FFFFFF" opacity="0.92"><ellipse cx="1330" cy="760" rx="135" ry="45"/><ellipse cx="1418" cy="768" rx="94" ry="39"/><ellipse cx="1238" cy="770" rx="80" ry="35"/><ellipse cx="1348" cy="736" rx="86" ry="43"/><ellipse cx="1483" cy="778" rx="53" ry="24"/><ellipse cx="1187" cy="780" rx="47" ry="22"/></g>
+<g fill="#FFFFFF" opacity="0.92"><ellipse cx="636" cy="132" rx="95" ry="32"/><ellipse cx="698" cy="138" rx="66" ry="27"/><ellipse cx="571" cy="139" rx="56" ry="24"/><ellipse cx="649" cy="115" rx="60" ry="30"/><ellipse cx="744" cy="145" rx="37" ry="17"/><ellipse cx="535" cy="146" rx="33" ry="16"/></g>
+<g fill="#FFFFFF" opacity="0.92"><ellipse cx="1012" cy="74" rx="73" ry="24"/><ellipse cx="1059" cy="78" rx="51" ry="21"/><ellipse cx="962" cy="80" rx="43" ry="19"/><ellipse cx="1022" cy="61" rx="46" ry="23"/><ellipse cx="1094" cy="84" rx="29" ry="13"/><ellipse cx="935" cy="85" rx="25" ry="12"/></g>
+<g fill="none" stroke="#1A7E75" stroke-linecap="round" stroke-linejoin="round" opacity="0.40">
+<path d="M1143.4,186.9 L1167.0,195.2 L1162.6,218.1 L1137.6,217.0 L1121.9,249.4 L1138.2,268.4 L1122.9,286.1 L1101.8,272.6 L1072.0,292.8 L1076.6,317.4 L1054.5,325.0 L1043.0,302.8 L1007.1,305.4 L998.8,329.0 L975.9,324.6 L977.0,299.6 L944.6,283.9 L925.6,300.2 L907.9,284.9 L921.4,263.8 L901.2,234.0 L876.6,238.6 L869.0,216.5 L891.2,205.0 L888.6,169.1 L865.0,160.8 L869.4,137.9 L894.4,139.0 L910.1,106.6 L893.8,87.6 L909.1,69.9 L930.2,83.4 L960.0,63.2 L955.4,38.6 L977.5,31.0 L989.0,53.2 L1024.9,50.6 L1033.2,27.0 L1056.1,31.4 L1055.0,56.4 L1087.4,72.1 L1106.4,55.8 L1124.1,71.1 L1110.6,92.2 L1130.8,122.0 L1155.4,117.4 L1163.0,139.5 L1140.8,151.0 L1143.4,186.9 Z" stroke-width="11"/>
+<circle cx="1016" cy="178" r="104" stroke-width="8" stroke-dasharray="20 18" opacity="0.8"/>
+<circle cx="1016" cy="178" r="40" stroke-width="10"/>
+<circle cx="612" cy="150" r="24" stroke-width="8" stroke-dasharray="4 14" opacity="0.8"/>
+</g>
+<g fill="none" stroke="#1A7E75" stroke-linecap="round" stroke-linejoin="round" opacity="0.30">
+<path d="M1511.8,190.3 L1545.2,202.6 L1538.8,230.6 L1503.3,227.1 L1484.1,267.0 L1508.9,292.6 L1490.9,315.0 L1460.5,296.4 L1425.9,324.0 L1437.2,357.8 L1411.2,370.3 L1391.9,340.4 L1348.7,350.2 L1344.2,385.5 L1315.4,385.5 L1310.9,350.1 L1267.8,340.2 L1248.4,370.1 L1222.5,357.6 L1233.8,323.8 L1199.2,296.2 L1168.8,314.7 L1150.8,292.2 L1175.7,266.7 L1156.6,226.8 L1121.1,230.2 L1114.7,202.2 L1148.2,190.0 L1148.2,145.7 L1114.8,133.4 L1121.2,105.4 L1156.7,108.9 L1175.9,69.0 L1151.1,43.4 L1169.1,21.0 L1199.5,39.6 L1234.1,12.0 L1222.8,-21.8 L1248.8,-34.3 L1268.1,-4.4 L1311.3,-14.2 L1315.8,-49.5 L1344.6,-49.5 L1349.1,-14.1 L1392.2,-4.2 L1411.6,-34.1 L1437.5,-21.6 L1426.2,12.2 L1460.8,39.8 L1491.2,21.3 L1509.2,43.8 L1484.3,69.3 L1503.4,109.2 L1538.9,105.8 L1545.3,133.8 L1511.8,146.0 L1511.8,190.3 Z" stroke-width="13"/>
+<circle cx="1330" cy="168" r="138" stroke-width="9" stroke-dasharray="22 20" opacity="0.8"/>
+<circle cx="1330" cy="168" r="58" stroke-width="11"/>
+</g>
+<g fill="#EFFBF8" stroke="#1A7E75" stroke-linecap="round" opacity="0.42">
+<line x1="150.0" y1="800.0" x2="262.0" y2="606.0"/>
+<line x1="262.0" y1="606.0" x2="566.0" y2="652.0"/>
+<line x1="566.0" y1="652.0" x2="452.0" y2="800.0"/>
+<circle cx="262.0" cy="606.0" r="24.7"/>
+<circle cx="566.0" cy="652.0" r="24.7"/>
+<line x1="150.0" y1="800.0" x2="452.0" y2="800.0"/>
+<line x1="150.0" y1="800.0" x2="136.0" y2="818.0" stroke-width="6"/>
+<line x1="176.0" y1="800.0" x2="162.0" y2="818.0" stroke-width="6"/>
+<line x1="202.0" y1="800.0" x2="188.0" y2="818.0" stroke-width="6"/>
+<line x1="228.0" y1="800.0" x2="214.0" y2="818.0" stroke-width="6"/>
+<line x1="254.0" y1="800.0" x2="240.0" y2="818.0" stroke-width="6"/>
+<line x1="280.0" y1="800.0" x2="266.0" y2="818.0" stroke-width="6"/>
+<line x1="306.0" y1="800.0" x2="292.0" y2="818.0" stroke-width="6"/>
+<line x1="332.0" y1="800.0" x2="318.0" y2="818.0" stroke-width="6"/>
+<line x1="358.0" y1="800.0" x2="344.0" y2="818.0" stroke-width="6"/>
+<line x1="384.0" y1="800.0" x2="370.0" y2="818.0" stroke-width="6"/>
+<line x1="410.0" y1="800.0" x2="396.0" y2="818.0" stroke-width="6"/>
+<line x1="436.0" y1="800.0" x2="422.0" y2="818.0" stroke-width="6"/>
+<circle cx="150" cy="800" r="23"/><circle cx="452" cy="800" r="23"/>
+</g>
+<g fill="none" stroke="#3E58AC" stroke-linecap="round" opacity="0.26">
+<circle cx="150" cy="800" r="212" stroke-width="7" stroke-dasharray="4 22"/>
+<line x1="150" y1="800" x2="920" y2="330" stroke-width="5" stroke-dasharray="18 18"/>
+<line x1="452" y1="800" x2="1020" y2="250" stroke-width="5" stroke-dasharray="18 18"/>
+</g>
+<g fill="#1A7E75" opacity="0.22">
+<circle cx="690" cy="140" r="16"/><circle cx="760" cy="196" r="9"/><circle cx="1080" cy="690" r="18"/><circle cx="640" cy="790" r="11"/></g>
+</svg>
